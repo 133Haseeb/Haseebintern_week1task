@@ -1,4 +1,4 @@
-from flask import Flask, request, jsonify
+from flask import Flask,request,jsonify
 from flask_cors import CORS
 from services.aiService import DebateConductor
 from services.mlJudge import DebateRegressionJudge
@@ -9,6 +9,8 @@ CORS(app) # Allow Cross-Origin Requests from the UI
 # System Modules
 conductor = DebateConductor()
 ml_judge = DebateRegressionJudge()
+ml_judge.train_model("historical_debates.csv")
+print("ML Model Loaded Successfully!")
 
 @app.route('/api/debate/start', methods=['POST'])
 def start_debate():
@@ -65,10 +67,12 @@ def next_turn():
 def trigger_training():
     """Triggers the SciKit-Learn Regression Model Training Loop."""
     try:
-        # INTERN TASK: Wire this to the mlJudge.train_model() function
-        # Ensure it returns the MSE (Mean Squared Error) and Accuracy metrics!
+        #train regression model and return evaluation_metrices
         accuracy_metrics = ml_judge.train_model("historical_debates.csv")
-        return jsonify({"status": "Training Completed", "metrics": accuracy_metrics})
+        return jsonify({
+            "status": "Training Completed",
+              "metrics": accuracy_metrics
+              })
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -79,8 +83,20 @@ def evaluate_debate():
     advocate_text = data.get('advocate_text')
     challenger_text = data.get('challenger_text')
     
-    # INTERN TASK: Use ml_judge.predict_score() to find out who won!
-    return jsonify({"winner": "Pending", "advocate_score": 0.0, "challenger_score": 0.0})
+    advocate_score=ml_judge.predict_score(advocate_text)
+    challenger_score=ml_judge.predict_score(challenger_text)
+
+    if advocate_score > challenger_score:
+        winner = "Advocate"
+    elif challenger_score > advocate_score:
+        winner = "Challenger"
+    else:
+        winner = "Tie"
+   
+    return jsonify({
+        "winner": winner,
+          "advocate_score": round(advocate_score,2), 
+          "challenger_score": round(challenger_score,2)})
 
 if __name__ == '__main__':
     print("🚀 AI Server running on http://127.0.0.1:5000")
