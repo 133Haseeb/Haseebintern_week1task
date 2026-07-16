@@ -1,24 +1,60 @@
 import pandas as pd
 import numpy as np
-# INTERN TASK: Import scikit-learn libraries here (RandomForestRegressor, train_test_split, mean_squared_error)
+from sklearn.model_selection import train_test_split
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.metrics import mean_squared_error,r2_score
+
 
 class DebateRegressionJudge:
     def __init__(self):
-        self.model = None # Your sklearn model will live here
+        self.model = None 
         
     def extract_NLP_features(self, text):
         """
         Machine Learning models require NUMBERS, not text.
         Convert the raw text into mathematical features.
         """
-        # INTERN TASK: Calculate metrics to feed your Regression Model.
-        # e.g., word_count, vocabulary_richness (unique words / total), 
-        # average_sentence_length, exclamation_count. 
-        # (Bonus: hook up NLTK for a VADER sentiment_score!)
+
+        # Total number of words and split text 
+        if not text:
+         text = ""
+        words = text.split()
+        word_count = len(words)
+
+        # Unique words
+        unique_words = len(set(words))
+
+        # Complexity Score = Unique Words / Total Words
+        if word_count > 0:
+            complexity_score = unique_words / word_count
+        else:
+            complexity_score = 0
+
+        # simple sentiment calculation
+        positive_words = [
+            "good", "great", "excellent", "strong", "success",
+            "benefit", "positive", "better", "effective", "help"
+        ]
+
+        negative_words = [
+            "bad", "poor", "failure", "weak", "negative",
+            "problem", "harm", "worse", "danger", "risk"
+        ]
+
+        sentiment = 0
+
+        for word in words:
+            word = word.lower().strip(".,!?")
+
+            if word in positive_words:
+                sentiment += 1
+            elif word in negative_words:
+                sentiment -= 1
+
         return {
-            "word_count": len(text.split()),
-            "complexity_score": 0.0, # Implement me!
-            "sentiment": 0.0 # Implement me!
+            "word_count": word_count,
+            "complexity_score": complexity_score,
+            "sentiment": sentiment
         }
 
     def train_model(self, dataset_path):
@@ -26,18 +62,37 @@ class DebateRegressionJudge:
         Trains the Regression Model to score debates perfectly based on human data.
         """
         print(f"Loading dataset from {dataset_path}...")
+        df=pd.read_csv(dataset_path)#load the dataset
+        #data inspection and cleaning
+        print(df.head()) 
+        print(df.info()) 
+        print(df.isnull().sum())
+        df.fillna(df.mean(numeric_only=True),inplace=True)
+        print(df.duplicated().sum())
+        df.drop_duplicates(inplace=True)
+        print(df.describe())
+
+        #dividing features and target
+        X=df.drop('human_persuasiveness_score',axis=1)
+        Y=df['human_persuasiveness_score']
+        X_train,X_test,Y_train,Y_test=train_test_split(X,Y,test_size=0.2,random_state=42)
         
-        # --- INTERN CODE GOES HERE ---
-        # 1. Load the CSV using pandas.
-        # 2. Iterate through the text, run 'extract_NLP_features', and structure your 'X' matrix.
-        # 3. Pull the 'human_persuasiveness_score' column for your 'y' array.
-        # 4. Use train_test_split() to hold back 20% of the data.
-        # 5. Initialize a LinearRegression() or RandomForestRegressor() and run .fit(X_train, y_train).
-        # 6. Predict on your test set, and calculate Accuracy metrics like Mean Squared Error (MSE).
-        
+        self.model = RandomForestRegressor(random_state=42)
+
+        #training data on model
+        self.model.fit(X_train, Y_train)
+
+        #prediction of data
+        Y_pred = self.model.predict(X_test)
+
+        #returning mse and r2_scores
+        mse = mean_squared_error(Y_test, Y_pred)
+        r2 = r2_score(Y_test, Y_pred)
+
         print("Model Trained!")
-        
-        return {"mse": 0.0, "r2_score": 0.0} # Return the actual math here!
+
+        #return mse and r2_score to flask API
+        return {"mse": mse, "r2_score": r2} 
 
     def predict_score(self, text):
         """
@@ -45,9 +100,19 @@ class DebateRegressionJudge:
         """
         if self.model is None:
             raise Exception("Model is not trained yet!")
-            
-        # 1. Extract variables via self.extract_NLP_features(text)
-        # 2. Convert to shape [1, n_features]
-        # 3. score = self.model.predict(features)
         
-        return 8.5 # Replace with the model's actual prediction
+        #extracting features 
+        features=self.extract_NLP_features(text) 
+
+        #convert features into the required input shape
+        features_vector=[[
+            features["word_count"],
+            features["complexity_score"],
+            features["sentiment"]
+        ]]
+        
+        #doing prediction
+        score=self.model.predict(features_vector)
+    
+        #returning the predicted score
+        return float(score[0]) 
