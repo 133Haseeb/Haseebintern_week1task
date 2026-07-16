@@ -3,6 +3,9 @@ let currentTopic = "";
 let lastSpeaker = null;
 let lastMessage = "";
 let currentRound = 1;
+const MAX_ROUNDS = 3;
+let advocateText = "";
+let challengerText = "";
 
 const topicInput = document.getElementById('topicInput');
 const startBtn = document.getElementById('startBtn');
@@ -86,6 +89,8 @@ startBtn.addEventListener('click', async () => {
     feedA.innerHTML = '';
     feedB.innerHTML = '';
     currentRound = 1;
+    advocateText = "";
+    challengerText = "";
     
     setProcessingState(true);
     globalDot.classList.add('live');
@@ -107,6 +112,7 @@ startBtn.addEventListener('click', async () => {
         lastMessage = data.message || "I defend the topic! (Python Backend generated this)";
         
         appendMessage(lastSpeaker, lastMessage, currentRound);
+        advocateText += lastMessage + "\n";
         
         setProcessingState(false);
         dotA.classList.remove('active');
@@ -148,7 +154,42 @@ nextBtn.addEventListener('click', async () => {
         
         appendMessage(lastSpeaker, lastMessage, currentRound);
         
-        if (lastSpeaker === 'B') currentRound++; // Increment round after B goes
+        if (lastSpeaker === "A") {
+    advocateText += lastMessage + "\n";
+} else {
+    challengerText += lastMessage + "\n";
+}
+
+    if (lastSpeaker === 'B') {
+    currentRound++;
+
+    if (currentRound > MAX_ROUNDS) {
+
+        statusText.textContent = "Debate Finished. ML Judge is evaluating...";
+
+        const mlResponse = await fetch("http://127.0.0.1:5000/api/machine-learning/evaluate", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                advocate_text: advocateText,
+                challenger_text: challengerText
+            })
+        });
+
+        const result = await mlResponse.json();
+
+        alert(
+            "Winner: " + result.winner +
+            "\nAdvocate Score: " + result.advocate_score +
+            "\nChallenger Score: " + result.challenger_score
+        );
+
+        nextBtn.disabled = true;
+        return;
+    }
+}
         
         setProcessingState(false);
         dotA.classList.remove('active');
